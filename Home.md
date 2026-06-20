@@ -4,6 +4,20 @@ Welcome to the engineering documentation for **BetterMind**, an AI-powered menta
 
 This wiki is the technical companion to the [README](https://github.com/harshcode1/BetterMind#readme). Where the README is a product overview, the wiki documents *how the system is built* — architecture, data flow, the API surface, the auth/security model, the design system, and the guest-mode internals.
 
+## ✨ Product showcase
+
+### Landing page
+
+![BetterMind landing page](https://raw.githubusercontent.com/harshcode1/BetterMind/main/docs/screenshots/landing.png)
+
+| Wellness dashboard | Mood tracker |
+|---|---|
+| ![BetterMind wellness dashboard](https://raw.githubusercontent.com/harshcode1/BetterMind/main/docs/screenshots/dashboard.png) | ![BetterMind mood tracker](https://raw.githubusercontent.com/harshcode1/BetterMind/main/docs/screenshots/mood.png) |
+
+| Clinical assessment | Resource library |
+|---|---|
+| ![BetterMind clinical assessment](https://raw.githubusercontent.com/harshcode1/BetterMind/main/docs/screenshots/assessment.png) | ![BetterMind mental health resource library](https://raw.githubusercontent.com/harshcode1/BetterMind/main/docs/screenshots/resources.png) |
+
 ## 📚 Pages
 
 | Page | What's inside |
