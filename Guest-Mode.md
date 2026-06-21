@@ -1,30 +1,50 @@
 # Guest Mode
 
-Guest Mode lets anyone — recruiters, reviewers, curious visitors — explore the **entire product** with realistic data **without creating an account**, while ensuring no guest activity ever touches the database.
+Guest Mode lets anyone explore the **entire product** with realistic demo data **without creating an account**, while ensuring no guest activity ever touches the database.
 
 ## Goals
 
-1. **Zero friction** — one click from the landing/login page into a fully populated app.
+1. **Zero friction** — every unauthenticated visitor is automatically in guest mode. No button click required.
 2. **Full reachability** — every patient-facing page is browsable.
 3. **Honest boundaries** — any *write* action clearly prompts for sign-up instead of silently failing.
 4. **Database safety** — guests are never a real session; no writes are possible.
 
 ## How it works
 
-Guest Mode is implemented **entirely client-side**. No fake server session or demo user is created — `user` stays `null`. Instead, `AuthContext` tracks a separate `isGuest` flag.
+Guest Mode is implemented **entirely client-side**. No fake server session or demo user is created — `user` stays `null`. Guest mode is not a stored state; it is derived automatically:
+
+```js
+// AuthContext.js
+const isGuest = !user && !loading;
+```
+
+Any visitor who is not authenticated and whose auth state has finished loading is a guest. There is no localStorage flag, no opt-in button, and no separate mode to enter or exit.
 
 ### State (in `AuthContext`)
 
 ```js
-isGuest            // boolean, persisted in localStorage ("bm_guest")
-enterGuestMode()   // set flag, persist, route to /dashboard
-exitGuestMode()    // clear flag, route away
-requireRealUser()  // the auth-gate (below)
-guestPrompt        // { action } | null  → drives the modal
-clearGuest()       // called automatically on real login/register
+isGuest            // derived boolean: !user && !loading
+requireRealUser()  // the auth-gate — opens the sign-up modal for guests
+guestPrompt        // { action } | null  → drives the GuestGateModal
+clearGuest()       // clears guestPrompt (called on login/register)
 ```
 
-On a real login or registration, `clearGuest()` runs so the guest flag never lingers for an authenticated user.
+`enterGuestMode` and `exitGuestMode` are kept as no-ops for call-site compatibility but perform no state changes.
+
+### Middleware behaviour
+
+API routes return `401 JSON` for unauthenticated requests — not a `307` redirect to `/login`. This means `fetch().json()` always gets a parseable response, not an HTML login page:
+
+```js
+// middleware.js
+if (isProtectedApi && !authenticated) {
+  return new NextResponse(
+    JSON.stringify({ error: 'Not authenticated' }),
+    { status: 401, headers: { 'Content-Type': 'application/json' } }
+  );
+}
+// Page routes: all visitors are allowed through — guest mode is default
+```
 
 ### Demo data (`lib/demoData.js`)
 
@@ -42,23 +62,17 @@ Because the demo objects mirror the real API shapes, pages render them with **no
 
 ### Page wiring pattern
 
-Every guest-enabled page follows the same minimal change:
+Every guest-enabled page follows the same minimal pattern:
 
 ```js
-// 1. Don't redirect guests to /login
-useEffect(() => {
-  if (!authLoading && !user && !isGuest) router.push('/login?redirect=…');
-}, [user, authLoading, isGuest]);
-
-// 2. Use demo data for guests, real fetch for users
+// Use demo data for guests, real fetch for authenticated users
 useEffect(() => {
   if (user) fetchData();
   else if (isGuest) { setData(demoX()); setLoading(false); }
 }, [user, isGuest]);
-
-// 3. Don't blank out the page for guests
-if (!user && !isGuest) return null;
 ```
+
+Pages do not redirect unauthenticated visitors to `/login` — they render demo data instead.
 
 ### The auth-gate
 
@@ -72,16 +86,16 @@ const handleSubmit = (e) => {
 };
 ```
 
-For a real user it returns `true` and the action proceeds. For a guest it sets `guestPrompt` and returns `false`, which surfaces a global modal: **“Sign in to {action}”** with *Create free account* / *Sign in* / *Keep exploring*.
+For a real user it returns `true` and the action proceeds. For a guest it sets `guestPrompt` and returns `false`, which surfaces a global modal: **"Sign in to {action}"** with *Create free account* / *Sign in* / *Keep exploring*.
 
 Gated actions include: saving a mood, sending an AI chat message, booking/cancelling an appointment, syncing Google Calendar. Taking an assessment is allowed (results compute live) but the **save** step is skipped for guests.
 
 ## UI affordances
 
-- **Entry points:** an “Explore as Guest” button on the landing hero and the login page.
-- **`GuestBanner`** — a sticky banner under the navbar ("Guest mode — you're viewing demo data") with *Create account* and *Exit*.
-- **Navbar** — guests get the full patient navigation plus a "Guest" indicator and a *Sign In* button.
-- **`GuestGateModal`** — the global sign-in prompt, mounted once in the root layout.
+- **Entry** — no button needed. Every unauthenticated visit automatically sees demo data.
+- **`GuestBanner`** — a sticky banner under the navbar ("Demo mode — you're viewing demo data") with *Sign in* and *Create account* links. Shown on all pages except `/`, `/login`, `/signup`, and `/signup/doctor`.
+- **Navbar** — guests get the full patient navigation plus a *Sign In* button.
+- **`GuestGateModal`** — the global sign-in prompt, mounted once in the root layout, triggered by `requireRealUser()`.
 
 ## Why client-side only?
 
@@ -92,4 +106,4 @@ Keeping Guest Mode out of the server means:
 
 ## Related
 
-- [[Architecture]] · [[Design-System]]
+- [[Architecture]] · [[Design-System]] · [[Authentication-and-Security]]

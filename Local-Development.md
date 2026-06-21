@@ -21,7 +21,7 @@ node scripts/seed-doctors.mjs
 npm run dev
 ```
 
-App runs at **http://localhost:3000**. The fastest way to see everything is the **”Explore as Guest”** button — no DB writes required (see [[Guest-Mode]]).
+App runs at **http://localhost:3000**. Just visit without signing in — guest mode is automatic and no DB writes are required (see [[Guest-Mode]]).
 
 ## Environment variables
 
