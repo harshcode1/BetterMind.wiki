@@ -13,19 +13,28 @@
 git clone https://github.com/harshcode1/BetterMind.git
 cd BetterMind
 npm install
-cp .env.example .env.local   # create and fill in (see below)
+
+# Create .env.local and fill in the values below
+# Then optionally seed demo doctors:
+node scripts/seed-doctors.mjs
+
 npm run dev
 ```
 
-App runs at **http://localhost:3000**. The fastest way to see everything is the **“Explore as Guest”** button — no DB writes required (see [[Guest-Mode]]).
+App runs at **http://localhost:3000**. The fastest way to see everything is the **”Explore as Guest”** button — no DB writes required (see [[Guest-Mode]]).
 
 ## Environment variables
 
+Create a `.env.local` file in the project root (there is no `.env.example` — create from scratch):
+
 ```bash
 # ── Required ───────────────────────────────
-MONGODB_URI=mongodb://localhost:27017/bettermind
+MONGODB_URI=mongodb+srv://<user>:<password>@<cluster>.mongodb.net/bettermind
 JWT_SECRET=a_long_random_string
-ENCRYPTION_KEY=a_32_byte_key_for_aes
+
+# Required for AES-GCM encryption of sensitive health data
+ENCRYPTION_SECRET=a_long_random_string
+ENCRYPTION_SALT=any_short_string
 
 # ── Optional (features degrade gracefully) ──
 OPENAI_API_KEY=sk-...                 # AI chat → keyword fallback if absent
@@ -33,6 +42,8 @@ GOOGLE_CLIENT_ID=...                  # Calendar sync
 GOOGLE_CLIENT_SECRET=...
 GOOGLE_REDIRECT_URI=http://localhost:3000/api/auth/google/callback
 ```
+
+> `ENCRYPTION_SECRET` and `ENCRYPTION_SALT` have development fallbacks but **must** be set in production or data encrypted in dev will be unreadable in prod.
 
 > The MongoDB URI check is deferred to request time, so the app boots even if some optional vars are missing — handy for UI-only work.
 
@@ -44,6 +55,7 @@ GOOGLE_REDIRECT_URI=http://localhost:3000/api/auth/google/callback
 | `npm run build` | Production build (also runs lint/type checks) |
 | `npm run start` | Serve the production build |
 | `npm run lint` | ESLint |
+| `node scripts/seed-doctors.mjs` | Seed 6 demo doctors into MongoDB (idempotent — safe to re-run) |
 
 ## Creating test accounts
 
