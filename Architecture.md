@@ -66,6 +66,12 @@ BetterMind is a single Next.js 14 application using the **App Router**. The same
 - **Guest Mode is a client-side demo; the server enforces the rules.** No fake server session is created and demo data is generated client-side, but the guarantee that guests cannot write is server-side: every write route returns `401` without a session. See [[Guest-Mode]].
 - **Reusable rate-limiter factory** instead of bespoke logic per route — see [[Authentication-and-Security]].
 
+## Known limitations (data and booking)
+
+- **Appointment booking is check-then-insert, not atomic.** `POST /api/appointments` reads the doctor's already-booked slots, validates the requested slot with `slotGenerator`, then inserts. There is no unique index on `(doctorId, dateTime)`, so two simultaneous requests for the same slot can both succeed (a double booking). Fix: a unique partial index on active appointments, or an atomic upsert.
+- **Test coverage is concentrated on security.** Auth/2FA, encryption, rate limiting, the edge middleware, RBAC, guest-mode writes, doctor verification and the AI chat are tested (368 tests). Mood, assessment scoring, appointments, slot generation, recommendations and the dashboard have no dedicated tests yet.
+- See also the Known limitations in the README (in-memory rate limits, token revocation, Google Calendar sync).
+
 ## Related
 
 - [[API-Reference]] · [[Authentication-and-Security]] · [[Guest-Mode]]
