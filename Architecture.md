@@ -13,7 +13,7 @@ BetterMind is a single Next.js 14 application using the **App Router**. The same
 │   │                          │ ──────► │                               │ │
 │   │  AuthContext             │  JSON   │  /api/auth/*    (login, 2FA)  │ │
 │   │  (user + guest + gate)   │ ◄────── │  /api/mood, /api/assessment   │ │
-│   │                          │         │  /api/chat       (OpenAI)     │ │
+│   │                          │         │  /api/chat       (LLM)        │ │
 │   │  Pages:                  │         │  /api/doctors, /appointments  │ │
 │   │  dashboard, mood,        │         │  /api/doctor/*  /api/admin/*  │ │
 │   │  assessment, chat,       │         │                               │ │
@@ -25,8 +25,8 @@ BetterMind is a single Next.js 14 application using the **App Router**. The same
         ┌────────────────────┬────────────────────┬─────┴──────────────┐
         │                    │                    │                     │
   ┌─────▼──────┐      ┌──────▼──────┐      ┌──────▼──────┐      ┌────────▼────────┐
-  │  MongoDB   │      │   OpenAI    │      │ Google APIs │      │  otplib (TOTP)  │
-  │  (driver)  │      │ gpt-4o-mini │      │  Calendar   │      │   + AES crypto  │
+  │  MongoDB   │      │    Groq     │      │ Google APIs │      │  otplib (TOTP)  │
+  │  (driver)  │      │ Llama 3.3   │      │  Calendar   │      │   + AES crypto  │
   └────────────┘      └─────────────┘      └─────────────┘      └─────────────────┘
    required            optional             optional             local
 ```
@@ -43,24 +43,27 @@ BetterMind is a single Next.js 14 application using the **App Router**. The same
 
 - **Client Components** drive the interactive pages (`'use client'`) because they rely on `AuthContext`, animations, and live data fetching.
 - **Route Handlers** are marked `export const dynamic = 'force-dynamic'` because they depend on per-request cookies and must never be statically cached.
-- Pages that read `useSearchParams()` (e.g. `login`, `login/2fa`, `appointments/new`) are wrapped in `<Suspense>` to satisfy the App Router's streaming requirements.
+- Pages that read `useSearchParams()` (e.g. `login`, `appointments/new`) are wrapped in `<Suspense>` to satisfy the App Router's streaming requirements.
 
 ## Data collections (MongoDB)
 
 | Collection | Purpose | Notable fields |
 |---|---|---|
 | `users` | All accounts | `name`, `email`, `password` (bcrypt), `role`, `verified`, `twoFactorAuth` |
-| `doctors` | Doctor profiles | `userId`, `specialty`, `credentials`, `licenseNumber`, `workingHours`, `reviews[]`, `averageRating`, `googleTokens`, `rejected`, `rejectionReason` |
-| `moods` | Daily mood logs | `userId`, `mood` (1–10), `activities[]`, `notes`, `createdAt` |
-| `assessments` | PHQ-9 / GAD-7 results | `userId`, `phq9Score`, `gad7Score`, `phq9Answers[]`, `gad7Answers[]`, severities, `date` |
-| `appointments` | Bookings | `patientId`, `doctorId`, `dateTime`, `status`, `googleEventId`, `notes` |
+| `doctors` | Doctor profiles | `userId`, `specialty`, `credentials`, `licenseNumber`, `workingHours`, `reviews[]`, `averageRating`, `verified`, `rejected`, `rejectionReason` |
+| `moods` | Daily mood logs | `userId` (ObjectId), `mood` (1–10), `activities[]`, `notes` (**encrypted**), `createdAt` |
+| `assessments` | PHQ-9 / GAD-7 results | `userId` (ObjectId), `phq9Score`, `gad7Score`, `phq9Answers` / `gad7Answers` (**encrypted**), severities, `date`, `createdAt` |
+| `appointments` | Bookings | `userId` (the patient), `doctorId`, `dateTime`, `status`, `googleEventId`, `notes` |
+| `chatMessages` | AI chat history | `userId` (string), `sender`, `content`, `timestamp` (not encrypted) |
+| `googleTokens`, `oauthState` | Google Calendar OAuth | per-user tokens / pending redirect |
 
 ## Key design decisions
 
-- **Custom JWT over a turnkey auth framework.** Gives full control of the 2FA challenge (issue the JWT only *after* TOTP verification) and consistent role gating. `next-auth` was removed during the audit because it was installed but unused — mixing two auth systems is a liability.
-- **Auth-result caching.** `verifyAuth` caches verification per token for 5 minutes to avoid a DB round-trip on every single API call.
-- **Graceful degradation by default.** The AI chat falls back to keyword→specialist matching without `OPENAI_API_KEY`; Calendar sync no-ops without OAuth tokens; the MongoDB URI check is deferred to request time so the app can boot in environments where it's intentionally absent.
-- **Guest Mode is a client concern only.** No fake server session is created. Demo data is generated client-side and writes are intercepted, so the database is never touched by a guest. See [[Guest-Mode]].
+- **Custom JWT over a turnkey auth framework.** Gives full control of the 2FA challenge (the session JWT is issued only *after* a valid TOTP/recovery code, with the password step proven by a short-lived httpOnly pending cookie) and consistent role gating. `next-auth` was removed during the audit because it was installed but unused — mixing two auth systems is a liability.
+- **Two JWT checks.** `jose` at the edge for a cheap reject; `jsonwebtoken` + a database lookup in each route. `verifyAuth` caches results per token for 5 minutes to avoid a DB round-trip on every API call.
+- **Fail-fast secrets.** `JWT_SECRET` and `ENCRYPTION_SECRET` have no defaults and are read lazily (the build works without them; using them without a value throws). The MongoDB URI check is also deferred to request time.
+- **Graceful degradation for the AI.** The AI chat (Llama 3.3 via Groq, through the OpenAI-compatible SDK) falls back to keyword→specialist matching without `LLM_API_KEY` or when the model errors.
+- **Guest Mode is a client-side demo; the server enforces the rules.** No fake server session is created and demo data is generated client-side, but the guarantee that guests cannot write is server-side: every write route returns `401` without a session. See [[Guest-Mode]].
 - **Reusable rate-limiter factory** instead of bespoke logic per route — see [[Authentication-and-Security]].
 
 ## Related

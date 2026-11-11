@@ -1,6 +1,6 @@
 # API Reference
 
-All endpoints are Next.js **Route Handlers** under `src/app/api/`. Each protected handler is `force-dynamic` and verifies the JWT via `verifyAuth()`. Auth is carried by the httpOnly `token` cookie.
+All endpoints are Next.js **Route Handlers** under `src/app/api/`. Each protected handler is `force-dynamic` and verifies the JWT via `verifyAuth()`. Auth is carried by the httpOnly `token` cookie. Every `/api/*` route except `/api/auth/*` also gets a `401` from the edge middleware when there is no valid token, and every write route returns `401` to an unauthenticated request (covered by tests).
 
 Legend: 🔓 public · 🔑 authenticated · 🩺 doctor · 🛡️ admin
 
@@ -8,31 +8,31 @@ Legend: 🔓 public · 🔑 authenticated · 🩺 doctor · 🛡️ admin
 
 | Method | Route | Access | Description |
 |---|---|---|---|
-| POST | `/api/auth/register` | 🔓 | Create a patient account (rate-limited 5/15min). Returns JWT cookie |
+| POST | `/api/auth/register` | 🔓 | Create a patient account (rate-limited 10/hour/IP). Returns JWT cookie |
 | POST | `/api/auth/register/doctor` | 🔓 | Create a doctor account (`verified: false`, pending review) |
-| POST | `/api/auth/login` | 🔓 | Authenticate. If 2FA enabled, returns `{ requires2FA, userId }` **without** issuing the JWT |
+| POST | `/api/auth/login` | 🔓 | Authenticate (rate-limited 5/account and 20/IP per 15 min). If 2FA is enabled, returns `{ requires2FA: true }` and sets an httpOnly 2FA-pending cookie **without** issuing the JWT |
 | GET | `/api/auth/check` | 🔑 | Returns `{ authenticated, user }`; used by `AuthContext` on mount |
-| GET | `/api/auth/logout` | 🔑 | Clears the session cookie |
-| GET | `/api/auth/2fa/setup` | 🔑 | Generates a TOTP secret + provisioning URI (rendered as QR client-side) |
-| POST | `/api/auth/2fa/setup` | 🔑 | Verifies the first code, enables 2FA, returns one-time recovery codes |
-| POST | `/api/auth/2fa/verify` | 🔓* | Verifies a code during the login challenge, then issues the JWT (*scoped to a pending `userId`) |
-| POST | `/api/auth/2fa/disable` | 🔑 | Disables 2FA after verifying a current code |
+| GET | `/api/auth/logout` | 🔓 | Clears the session cookie (does not revoke the token) |
+| GET | `/api/auth/2fa/setup` | 🔑 | Generates a TOTP secret + provisioning URI (rendered as QR client-side). `400` if 2FA is already enabled |
+| POST | `/api/auth/2fa/setup` | 🔑 | Verifies the first code (wrong code → `400`), enables 2FA, returns one-time recovery codes. Per-user rate limit |
+| POST | `/api/auth/2fa/verify` | 🔓* | Body `{ code }` (TOTP or recovery code). *Requires the httpOnly 2FA-pending cookie from login (`401` without it); the user comes from the cookie, never the body. Rate-limited 5/user and 20/IP per 15 min. On success issues the JWT and clears the pending cookie |
+| POST | `/api/auth/2fa/disable` | 🔑 | Disables 2FA after verifying a current TOTP code (wrong code → `401`). Per-user rate limit |
 | GET | `/api/auth/google` | 🔑 | Begins Google OAuth (Calendar) |
-| GET | `/api/auth/google/callback` | 🔑 | OAuth callback; persists tokens to the doctor record |
+| GET | `/api/auth/google/callback` | 🔑 | OAuth callback; stores tokens in the `googleTokens` collection *(Calendar sync is experimental)* |
 | GET | `/api/auth/google/status` | 🔑 | `{ connected: boolean }` |
 
 ## Mood — `/api/mood`
 
 | Method | Route | Access | Description |
 |---|---|---|---|
-| GET | `/api/mood?days=30` | 🔑 | Returns `{ moods: [...] }` within the window |
+| GET | `/api/mood?days=30` | 🔑 | Returns `{ moods: [...] }` within the window. Notes are decrypted; an unreadable note is `null` with `decryptionFailed: true` |
 | POST | `/api/mood` | 🔑 | Logs `{ mood (1–10), activities[], notes }` |
 
 ## Assessments — `/api/assessment`
 
 | Method | Route | Access | Description |
 |---|---|---|---|
-| GET | `/api/assessment?limit=N` | 🔑 | Returns `{ assessments: [...] }` (newest first) — rate-limited |
+| GET | `/api/assessment?limit=N` | 🔑 | Returns `{ assessments: [...] }` (newest first). Not rate-limited |
 | POST | `/api/assessment` | 🔑 | Saves PHQ-9/GAD-7 scores, answers, and severities |
 | GET | `/api/assessment/[id]` | 🔑 | Returns one assessment's full breakdown |
 
@@ -41,13 +41,13 @@ Legend: 🔓 public · 🔑 authenticated · 🩺 doctor · 🛡️ admin
 | Method | Route | Access | Description |
 |---|---|---|---|
 | GET | `/api/chat` | 🔑 | Returns prior `{ messages }` |
-| POST | `/api/chat` | 🔑 | Sends a message; replies via OpenAI `gpt-4o-mini` (rate-limited 30/min). Injects recent mood + latest assessment as context. Falls back to keyword→specialist matching without an API key |
+| POST | `/api/chat` | 🔑 | Sends a message; replies via Llama 3.3 70B on Groq (OpenAI-compatible SDK), rate-limited 30/min/IP. The prompt includes the average mood over the **last 7 days** and the latest PHQ-9/GAD-7 result. Falls back to keyword→specialist matching without `LLM_API_KEY` or if the model errors |
 
 ## Doctors — `/api/doctors`
 
 | Method | Route | Access | Description |
 |---|---|---|---|
-| GET | `/api/doctors?specialty=...` | 🔑 | Lists verified doctors, optional specialty filter |
+| GET | `/api/doctors?specialty=...` | 🔑 | Lists doctors (verified or not — not yet filtered), optional specialty filter |
 | GET | `/api/doctors/[id]` | 🔑 | One doctor; with `?date=YYYY-MM-DD` returns `{ availableSlots }` generated from the doctor's `workingHours` and existing bookings (no Google Calendar required) |
 | POST | `/api/doctors/[id]` (body: `{ rating, comment }`) | 🔑 | Submit a review (patient-only, one per completed appointment); recomputes `averageRating` |
 
@@ -59,7 +59,7 @@ Legend: 🔓 public · 🔑 authenticated · 🩺 doctor · 🛡️ admin
 |---|---|---|---|
 | GET | `/api/appointments` | 🔑 | Patient's appointments |
 | POST | `/api/appointments` | 🔑 | Book `{ doctorId, dateTime, notes, useGoogleCalendar }`. Slot validated against `slotGenerator` — no Google Calendar required for booking |
-| DELETE | `/api/appointments/[id]` | 🔑 | Cancel an appointment |
+| PUT / DELETE | `/api/appointments/[id]` | 🔑 | Update / cancel one of the caller's own appointments |
 | POST | `/api/appointments/sync` | 🔑 | Sync confirmed appointments to Google Calendar |
 
 ## Doctor portal — `/api/doctor`
@@ -77,7 +77,7 @@ Legend: 🔓 public · 🔑 authenticated · 🩺 doctor · 🛡️ admin
 |---|---|---|---|
 | GET | `/api/admin/doctors?status=pending|verified|rejected` | 🛡️ | List doctors by verification status |
 | POST | `/api/admin/doctors/[id]/verify` | 🛡️ | Approve or reject (`{ verified, rejected, rejectionReason }`) |
-| POST | `/api/admin/doctors/[id]/force-verify` | 🛡️ | Force-verify a doctor |
+| POST | `/api/admin/doctors/[id]/force-verify` | 🛡️ | Force-verify a doctor and their user. Admin only (`401` unauthenticated, `403` otherwise); a `GET` is not supported |
 
 ## User & misc
 
@@ -90,7 +90,7 @@ Legend: 🔓 public · 🔑 authenticated · 🩺 doctor · 🛡️ admin
 | POST | `/api/resources/saved` | 🔑 | Bookmark `{ resourceId }` |
 | DELETE | `/api/resources/saved/[id]` | 🔑 | Remove bookmark |
 | GET | `/api/recommendations` | 🔑 | Personalized resource + doctor recommendations based on latest PHQ-9/GAD-7 and mood trends |
-| GET | `/api/dashboard/export` | 🔑 | Export dashboard data as JSON |
+| GET | `/api/dashboard/export?format=json\|csv&days=N` | 🔑 | Export mood and assessment data as JSON or CSV (notes decrypted) |
 
 ## Related
 

@@ -48,7 +48,7 @@ Every significant dependency and the reasoning behind it.
 
 | Package | Why |
 |---|---|
-| `openai` 4 | AI chat companion using **`gpt-4o-mini`**. The system prompt injects the user's recent mood + latest assessment scores for personalized, safety-aware replies; a keyword fallback runs if no API key is configured |
+| `openai` 4 | OpenAI-compatible SDK pointed at **Groq** (`llama-3.3-70b-versatile`) for the AI chat companion. The system prompt injects the average mood over the last 7 days + the latest assessment scores; a keyword fallback runs if no API key is configured or the model errors |
 | `googleapis` | Google Calendar OAuth + event creation, so booked appointments appear on the doctor's calendar |
 
 ## Tooling

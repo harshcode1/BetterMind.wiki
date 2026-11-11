@@ -34,10 +34,10 @@ This wiki is the technical companion to the [README](https://github.com/harshcod
 
 - **One Next.js app** serves both the UI (React Server/Client Components) and the backend (`/api/*` Route Handlers).
 - **MongoDB** is the single source of truth, accessed through the official driver via a cached client promise.
-- **Auth is a custom JWT layer** — an httpOnly `token` cookie, verified server-side on every protected route, with an optional **TOTP 2FA** challenge gating login.
+- **Auth is a custom JWT layer** — an httpOnly `token` cookie, verified server-side on every protected route, with an optional **TOTP 2FA** challenge gating login (a short-lived httpOnly pending cookie proves the password step).
 - **Three roles** — `patient`, `doctor`, `admin` — each with its own pages and server-side guards.
-- **External services are optional**: OpenAI (AI chat), Google Calendar (appointment sync). The app degrades gracefully when their keys are absent.
-- **Guest Mode** is a purely client-side concern: demo data is rendered locally and any write action is intercepted by a single `requireRealUser()` gate.
+- **External services are optional**: an LLM (Llama 3.3 via Groq, OpenAI-compatible SDK) for AI chat, Google Calendar (appointment sync, experimental). The app degrades gracefully when their keys are absent.
+- **Guest Mode** is a purely client-side concern: demo data is rendered locally and the sign-up prompt comes from a `requireRealUser()` gate, but the rule that guests cannot write is enforced by the server (`401` on every write route without a session).
 
 ## Repository
 

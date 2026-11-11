@@ -1,13 +1,13 @@
 # Guest Mode
 
-Guest Mode lets anyone explore the **entire product** with realistic demo data **without creating an account**, while ensuring no guest activity ever touches the database.
+Guest Mode lets anyone explore the **entire product** with realistic demo data **without creating an account**. The demo is a client-side feature; the guarantee that no guest activity touches the database is enforced by the **server** (every write route answers `401` without a session).
 
 ## Goals
 
 1. **Zero friction** — every unauthenticated visitor is automatically in guest mode. No button click required.
 2. **Full reachability** — every patient-facing page is browsable.
 3. **Honest boundaries** — any *write* action clearly prompts for sign-up instead of silently failing.
-4. **Database safety** — guests are never a real session; no writes are possible.
+4. **Database safety** — guests are never a real session, and the server rejects every unauthenticated write with `401`.
 
 ## How it works
 
@@ -97,12 +97,13 @@ Gated actions include: saving a mood, sending an AI chat message, booking/cancel
 - **Navbar** — guests get the full patient navigation plus a *Sign In* button.
 - **`GuestGateModal`** — the global sign-in prompt, mounted once in the root layout, triggered by `requireRealUser()`.
 
-## Why client-side only?
+## Why client-side demo data, and where the safety comes from
 
-Keeping Guest Mode out of the server means:
-- The database is structurally incapable of receiving guest writes.
-- No cleanup jobs for throwaway demo accounts.
-- Auth, RBAC, and the real data path stay completely untouched and uncomplicated.
+Keeping the demo data in the browser means:
+- No fake server session and no throwaway demo accounts to clean up.
+- Auth, RBAC and the real data path stay untouched and uncomplicated.
+
+The `requireRealUser()` gate is only the friendly layer (it shows the sign-up prompt). The real protection is server-side: the edge middleware returns `401` for unauthenticated `/api/*` calls, and each write route checks the session again. An automated test calls **every** write route with no cookie, a garbage token, a wrong-secret token and an expired token, and asserts `401` and that nothing was written; a guard test fails if a new write route is added without being covered.
 
 ## Related
 
