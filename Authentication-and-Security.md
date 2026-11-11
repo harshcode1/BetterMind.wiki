@@ -100,7 +100,7 @@ Three roles — `patient`, `doctor`, `admin` — enforced on **both** layers:
 - **Server:** handlers check `user.role` after `verifyAuth`.
 - **Client:** `AuthContext` exposes `isDoctor()`, `isVerifiedDoctor()`, `isAdmin()`, `isPatient()`, and pages redirect based on role.
 
-Doctors register as unverified; an **admin** approves or rejects them (`verified: true`, or a `rejectionReason` the doctor can see). Admin-only actions — including `force-verify`, which is a `POST` — require an authenticated admin. *Currently unverified doctors are still listed and bookable; see Known limitations in the README.*
+Doctors register as unverified; an **admin** approves or rejects them (`verified: true`, or a `rejectionReason` the doctor can see). Admin-only actions — including `force-verify`, which is a `POST` — require an authenticated admin. Unverified or rejected doctors are **hidden from patients and other doctors** (`GET /api/doctors`, `GET /api/doctors/[id]`) and **cannot be booked** (`POST /api/appointments` returns `400`); admins and the doctor themselves can still see the profile, and doctors added by an admin are verified automatically.
 
 ## Threats considered
 
@@ -111,6 +111,7 @@ Doctors register as unverified; an **admin** approves or rejects them (`verified
 | Brute force (password or 2FA code) | Per-account and per-IP rate limits (`429`), bcrypt |
 | Privilege escalation | Server-side role checks on every protected route; role taken from the database |
 | Unauthenticated writes (incl. Guest Mode) | Edge middleware and every route return `401` without a session; tested for every write route |
+| Unverified practitioners | Admin verification workflow, enforced server-side: unverified doctors are not listed, not visible by id, and cannot be booked |
 | Data-at-rest exposure | AES-256-GCM per-user keys for mood notes and assessment answers |
 | Running with default secrets | No defaults for `JWT_SECRET` / `ENCRYPTION_SECRET`; missing values throw |
 

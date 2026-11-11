@@ -8,9 +8,9 @@ Legend: 🔓 public · 🔑 authenticated · 🩺 doctor · 🛡️ admin
 
 | Method | Route | Access | Description |
 |---|---|---|---|
-| POST | `/api/auth/register` | 🔓 | Create a patient account (rate-limited 10/hour/IP). Returns JWT cookie |
-| POST | `/api/auth/register/doctor` | 🔓 | Create a doctor account (`verified: false`, pending review) |
-| POST | `/api/auth/login` | 🔓 | Authenticate (rate-limited 5/account and 20/IP per 15 min). If 2FA is enabled, returns `{ requires2FA: true }` and sets an httpOnly 2FA-pending cookie **without** issuing the JWT |
+| POST | `/api/auth/register` | 🔓 | Create a patient account (rate-limited 10/hour/IP). The email is trimmed and lower-cased. Returns JWT cookie |
+| POST | `/api/auth/register/doctor` | 🔓 | Create a doctor account (`verified: false`, pending review). The email is trimmed and lower-cased |
+| POST | `/api/auth/login` | 🔓 | Authenticate with the email in any letter case (rate-limited 5/account and 20/IP per 15 min). If 2FA is enabled, returns `{ requires2FA: true }` and sets an httpOnly 2FA-pending cookie **without** issuing the JWT |
 | GET | `/api/auth/check` | 🔑 | Returns `{ authenticated, user }`; used by `AuthContext` on mount |
 | GET | `/api/auth/logout` | 🔓 | Clears the session cookie (does not revoke the token) |
 | GET | `/api/auth/2fa/setup` | 🔑 | Generates a TOTP secret + provisioning URI (rendered as QR client-side). `400` if 2FA is already enabled |
@@ -47,9 +47,10 @@ Legend: 🔓 public · 🔑 authenticated · 🩺 doctor · 🛡️ admin
 
 | Method | Route | Access | Description |
 |---|---|---|---|
-| GET | `/api/doctors?specialty=...` | 🔑 | Lists doctors (verified or not — not yet filtered), optional specialty filter |
-| GET | `/api/doctors/[id]` | 🔑 | One doctor; with `?date=YYYY-MM-DD` returns `{ availableSlots }` generated from the doctor's `workingHours` and existing bookings (no Google Calendar required) |
-| POST | `/api/doctors/[id]` (body: `{ rating, comment }`) | 🔑 | Submit a review (patient-only, one per completed appointment); recomputes `averageRating` |
+| GET | `/api/doctors?specialty=...` | 🔑 | Lists **verified** doctors only (admins see all), optional specialty filter and `?date=` availability |
+| POST | `/api/doctors` | 🛡️ | Create a doctor (saved as verified) |
+| GET | `/api/doctors/[id]` | 🔑 | One doctor (`404` if unverified, except for admins and the doctor themselves); with `?date=YYYY-MM-DD` returns `{ availableSlots }` generated from the doctor's `workingHours` and existing bookings (no Google Calendar required) |
+| POST | `/api/doctors/[id]` (body: `{ rating, comment }`) | 🔑 | Submit a review (patient-only, needs a confirmed or completed appointment with that doctor); recomputes `averageRating` |
 
 **Slot generation:** Available time slots are produced by `src/app/lib/slotGenerator.js` — it reads the doctor's `workingHours` from MongoDB and subtracts already-booked slots. No Google Calendar credentials needed.
 
@@ -58,7 +59,7 @@ Legend: 🔓 public · 🔑 authenticated · 🩺 doctor · 🛡️ admin
 | Method | Route | Access | Description |
 |---|---|---|---|
 | GET | `/api/appointments` | 🔑 | Patient's appointments |
-| POST | `/api/appointments` | 🔑 | Book `{ doctorId, dateTime, notes, useGoogleCalendar }`. Slot validated against `slotGenerator` — no Google Calendar required for booking |
+| POST | `/api/appointments` | 🔑 | Book `{ doctorId, dateTime, notes, useGoogleCalendar }`. `400` if the doctor is not verified or the slot is not available (validated against `slotGenerator`) — no Google Calendar required for booking |
 | PUT / DELETE | `/api/appointments/[id]` | 🔑 | Update / cancel one of the caller's own appointments |
 | POST | `/api/appointments/sync` | 🔑 | Sync confirmed appointments to Google Calendar |
 
